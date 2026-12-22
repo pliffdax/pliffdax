@@ -1,0 +1,21 @@
+---
+import { lines, skyHeight, stars } from '../lib/sky';
+---
+
+<!-- Glow stars stuck to the desk under the cards, seen only with the lamp off.
+     They are drawn above the darkness, so the engine hides the covered ones. -->
+<div class="sky" data-sky aria-hidden="true">
+  <div class="sky__word" data-sky-word style={`aspect-ratio: 1000 / ${skyHeight}`}>
+    {
+      lines.map((l) => (
+        <i class="sky__line" data-a={l.a} data-b={l.b} style={`--x:${stars[l.a].x};--y:${stars[l.a].y};--len:${l.length};--turn:${l.angle}deg`} />
+      ))
+    }
+    {
+      stars.map((s) => (
+        <i class="sky__star" data-x={s.x} data-y={s.y} style={`--x:${s.x};--y:${s.y};--size:${s.size}px;--turn:${s.turn}deg`} />
+      ))
+    }
+  </div>
+  <p class="sky__count mono" data-sky-count></p>
+</div>

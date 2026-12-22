@@ -3,20 +3,21 @@
 export type Spot = { cx: number; cy: number; r: number };
 
 export const fixedSpots = {
-  me: { cx: 0.12, cy: 0.31, r: -4 },
-  now: { cx: 0.315, cy: 0.27, r: 2.5 },
-  socials: { cx: 0.13, cy: 0.72, r: -2.5 },
+  // the portrait leads; the "now" note and the business card lean on it
+  me: { cx: 0.29, cy: 0.42, r: -3.5 },
+  now: { cx: 0.462, cy: 0.275, r: 3 },
+  socials: { cx: 0.118, cy: 0.79, r: 4 },
 } satisfies Record<string, Spot>;
 
 const projectSpots: Spot[] = [
-  { cx: 0.555, cy: 0.26, r: -1.8 },
-  { cx: 0.805, cy: 0.35, r: 3 },
+  { cx: 0.7, cy: 0.27, r: -2.2 },
+  { cx: 0.868, cy: 0.43, r: 3 },
 ];
 
 const noteSpots: Spot[] = [
-  { cx: 0.365, cy: 0.73, r: 1.6 },
-  { cx: 0.605, cy: 0.7, r: -2.4 },
-  { cx: 0.845, cy: 0.77, r: 2.2 },
+  { cx: 0.487, cy: 0.755, r: -2.6 },
+  { cx: 0.671, cy: 0.715, r: 1.4 },
+  { cx: 0.853, cy: 0.79, r: -1.6 },
 ];
 
 function hash(s: string) {

@@ -4,12 +4,14 @@
 //   that don't belong off-screen and settles the rest into a grid.
 // - Reading: a card grows into a sheet (Web Animations, compositor-only transform
 //   and opacity) while the other cards slide off; "put back" reverses it.
+// - Light: one light, the lamp or (lamp off) a beam at the cursor. Every card casts its
+//   shadow away from it, and in the dark the glow stars no card covers light up.
 // Runs inline right after the desk markup, so cards are placed before first paint.
 (() => {
   const desk = document.querySelector('[data-desk]');
   if (!desk) return;
 
-  const KEY = 'pliffdax:desk:v2';
+  const KEY = 'pliffdax:desk:v3';
   const MODE_KEY = 'pliffdax:desk:mode';
   const DEALT_KEY = 'pliffdax:desk:dealt';
   const HINT_KEY = 'pliffdax:desk:hinted';
@@ -44,7 +46,6 @@
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const rand = (lo, hi) => lo + Math.random() * (hi - lo);
-  const root = document.documentElement;
 
   // stiffness / damping / rest threshold per animated property
   const SPRING = {
@@ -64,6 +65,10 @@
 
   // ---------------------------------------------------------------- bodies
   const saved = get(KEY) || {};
+  // Stacking order grows with every pick-up and is saved; start each visit from 1..n.
+  const order = [...desk.querySelectorAll('[data-item]')].map((el, i) => ({ id: el.dataset.item, z: (saved[el.dataset.item] && saved[el.dataset.item].z) || i + 1 }));
+  order.sort((a, b) => a.z - b.z);
+  const rank = new Map(order.map((o, i) => [o.id, i + 1]));
   const bodies = [...desk.querySelectorAll('[data-item]')].map((el, i) => {
     const id = el.dataset.item;
     const def = { cx: +el.dataset.cx || 0.5, cy: +el.dataset.cy || 0.5, r: +el.dataset.r || 0 };
@@ -74,14 +79,24 @@
     return {
       el, id, i, home,
       kind: id.startsWith('note-') ? 'notes' : id.startsWith('project-') ? 'projects' : 'intro',
-      z: (s && s.z) || i + 1,
+      z: rank.get(id),
       x: 0, y: 0, r: 0, s: 1, l: 0, o: 1,
       v: { x: 0, y: 0, r: 0, s: 0, l: 0, o: 0 },
       t: { x: 0, y: 0, r: 0, s: 1, l: 0, o: 1 },
-      w: 0, h: 0, held: false, hover: false, away: false,
-      tf: '', lift: '', op: '', zi: '',
+      ox: 0, oy: 0, w: 0, h: 0, held: false, hover: false, away: false,
+      hid: false, // lifted off as an open sheet
+      shade: null, shadeTf: '', shadeOp: '',
+      tf: '', op: '', zi: '',
     };
   });
+  // Cast shadows are their own elements under the cards: moving one is a transform, so
+  // neither the shadow nor the card (a cached surface in Firefox) is painted again.
+  for (const b of bodies) {
+    b.shade = document.createElement('div');
+    b.shade.className = 'cast';
+    b.shade.dataset.kind = b.kind;
+    desk.append(b.shade);
+  }
   const byEl = new Map(bodies.map((b) => [b.el, b]));
   let zTop = Math.max(0, ...bodies.map((b) => b.z));
 
@@ -89,7 +104,12 @@
   const measure = () => {
     W = desk.clientWidth;
     H = desk.clientHeight;
-    for (const b of bodies) { b.w = b.el.offsetWidth; b.h = b.el.offsetHeight; }
+    for (const b of bodies) {
+      b.w = b.el.offsetWidth; b.h = b.el.offsetHeight;
+      b.ox = b.el.offsetLeft; b.oy = b.el.offsetTop;
+      b.shade.style.width = `${b.w}px`;
+      b.shade.style.height = `${b.h}px`;
+    }
   };
 
   const homeXY = (b) => ({
@@ -97,24 +117,63 @@
     y: clamp(b.home.cy * H - b.h / 2, PAD, Math.max(PAD, H - b.h - PAD)),
   });
 
-  // Write styles only when they actually change: every write costs a style recalc,
-  // and a --lift change repaints that card's shadow.
+  // ---------------------------------------------------------------- light
+  const root = document.documentElement;
+  const lampOn = () => root.dataset.lamp !== 'off';
+  const beam = document.querySelector('[data-beam]');
+  const pointer = { x: innerWidth / 2, y: innerHeight * 0.45 }; // in the viewport
+  const light = { x: 0, y: 0, vx: 0, vy: 0 }; // on the desk
+  let beamTf = '';
+  const lightGoal = () => (lampOn()
+    ? { x: W / 2, y: -60 }
+    : { x: pointer.x, y: pointer.y + scrollY - desk.offsetTop });
+
+  // the shadow falls away from the light, longer with distance and with height
+  function castShadow(b) {
+    const dx = b.ox + b.x + b.w / 2 - light.x, dy = b.oy + b.y + b.h / 2 - light.y;
+    const dist = Math.hypot(dx, dy);
+    const reach = Math.min(26, 5 + dist * 0.024) * (1 + clamp(b.l, 0, 1.2) * 1.7);
+    const k = reach / (dist + 60);
+    const tf = `translate3d(${(b.ox + b.x + dx * k).toFixed(1)}px, ${(b.oy + b.y + dy * k).toFixed(1)}px, 0) rotate(${b.r.toFixed(2)}deg) scale(${(b.s + b.l * 0.02).toFixed(4)})`;
+    if (tf !== b.shadeTf) { b.shade.style.transform = tf; b.shadeTf = tf; }
+    const op = b.hid ? '0' : clamp(b.o, 0, 1).toFixed(2);
+    if (op !== b.shadeOp) { b.shade.style.opacity = op; b.shadeOp = op; }
+  }
+
+  const drawBeam = () => {
+    if (!beam || lampOn()) return;
+    const tf = `translate(${light.x.toFixed(1)}px, ${(light.y + desk.offsetTop - scrollY).toFixed(1)}px) scale(4)`;
+    if (tf !== beamTf) { beam.style.transform = tf; beamTf = tf; }
+  };
+
+  const snapLight = () => {
+    Object.assign(light, lightGoal(), { vx: 0, vy: 0 });
+    bodies.forEach(castShadow);
+    drawBeam();
+  };
+
+  // Write styles only when they actually change: every write costs a style recalc.
   const render = (b) => {
     const st = b.el.style;
     const tf = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0) rotate(${b.r.toFixed(2)}deg) scale(${b.s.toFixed(4)})`;
     if (tf !== b.tf) { st.transform = tf; b.tf = tf; }
-    const lift = clamp(b.l, 0, 1.2).toFixed(2);
-    if (lift !== b.lift) { st.setProperty('--lift', lift); b.lift = lift; }
     const o = clamp(b.o, 0, 1);
     const op = o > 0.995 ? '' : o.toFixed(2);
     if (op !== b.op) { st.opacity = op; b.op = op; }
-    const zi = String(b.z);
-    if (zi !== b.zi) { st.zIndex = zi; b.zi = zi; }
+    const zi = String(b.z * 2); // the odd numbers are for the shadows
+    if (zi !== b.zi) { st.zIndex = zi; b.shade.style.zIndex = String(b.z * 2 - 1); b.zi = zi; }
+    castShadow(b);
   };
 
   const snap = (b) => {
     for (const p of PROPS) { b[p] = b.t[p]; b.v[p] = 0; }
     render(b);
+  };
+  const hide = (b, hid) => {
+    b.hid = hid;
+    b.el.style.visibility = hid ? 'hidden' : '';
+    castShadow(b);
+    syncSky();
   };
 
   const save = () => {
@@ -125,6 +184,7 @@
 
   // ---------------------------------------------------------------- loop
   let raf = 0, last = 0, drag = null;
+  let reading = null; // the card currently opened as a sheet
   const kick = () => {
     if (raf) return;
     last = performance.now();
@@ -136,7 +196,22 @@
     last = now;
     const n = Math.max(1, Math.ceil(dt / 0.006));
     const h = dt / n;
-    let busy = false;
+    let busy = false, moved = false;
+
+    const to = lightGoal();
+    if (reduce.matches) { if (light.x !== to.x || light.y !== to.y) snapLight(); }
+    else if (light.x !== to.x || light.y !== to.y) {
+      for (let j = 0; j < n; j++) {
+        light.vx += (-320 * (light.x - to.x) - 34 * light.vx) * h;
+        light.vy += (-320 * (light.y - to.y) - 34 * light.vy) * h;
+        light.x += light.vx * h; light.y += light.vy * h;
+      }
+      if (Math.hypot(light.x - to.x, light.y - to.y) < 0.3 && Math.hypot(light.vx, light.vy) < 4) Object.assign(light, to, { vx: 0, vy: 0 });
+      else busy = true;
+      bodies.forEach(castShadow);
+      drawBeam();
+    }
+
     for (const b of bodies) {
       let moving = false;
       for (const p of PROPS) {
@@ -154,10 +229,81 @@
         b[p] = x; b.v[p] = v;
         moving = true;
       }
-      if (moving) render(b);
+      if (moving) { render(b); moved = true; }
     }
+    if (moved) syncSky();
     raf = busy || drag ? requestAnimationFrame(step) : 0;
   }
+
+  // ---------------------------------------------------------------- glow stars
+  const sky = document.querySelector('[data-sky]');
+  const word = sky && sky.querySelector('[data-sky-word]');
+  const count = sky && sky.querySelector('[data-sky-count]');
+  const stars = sky ? [...sky.querySelectorAll('.sky__star')].map((el) => ({ el, x: +el.dataset.x, y: +el.dataset.y, out: null })) : [];
+  const lines = sky ? [...sky.querySelectorAll('.sky__line')].map((el) => ({ el, a: stars[el.dataset.a], b: stars[el.dataset.b], out: null })) : [];
+  let celebrated = false;
+
+  const covered = (x, y) => bodies.some((b) => {
+    if (b.hid) return false;
+    const dx = x - (b.ox + b.x + b.w * 0.5), dy = y - (b.oy + b.y + b.h * 0.4); // .item transform-origin
+    const a = (-b.r * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+    const lx = (cos * dx - sin * dy) / b.s + b.w * 0.5, ly = (sin * dx + cos * dy) / b.s + b.h * 0.4;
+    return lx > -5 && lx < b.w + 5 && ly > -5 && ly < b.h + 5;
+  });
+
+  function syncSky() {
+    if (lampOn() || !word || !word.offsetWidth) return;
+    const k = word.offsetWidth / 1000;
+    const L = word.offsetLeft - word.offsetWidth / 2, T = word.offsetTop - word.offsetHeight / 2; // centred with translate
+    const set = (it, out) => { if (out !== it.out) { it.out = out; it.el.classList.toggle('is-out', out); } };
+    let n = 0;
+    for (const s of stars) { set(s, !covered(L + s.x * k, T + s.y * k)); if (s.out) n++; }
+    for (const l of lines) {
+      const clear = (t) => !covered(L + (l.a.x + (l.b.x - l.a.x) * t) * k, T + (l.a.y + (l.b.y - l.a.y) * t) * k);
+      set(l, l.a.out && l.b.out && clear(0.25) && clear(0.5) && clear(0.75));
+    }
+    if (layout !== 'scatter' || reading) return;
+    const all = n === stars.length;
+    const text = all ? `all ${n} stars out` : `${n} of ${stars.length} stars · move the cards`;
+    if (count.textContent !== text) count.textContent = text;
+    if (all && !celebrated && !drag) {
+      celebrated = true;
+      if (!reduce.matches) for (const s of stars) {
+        s.el.animate([{ scale: 1 }, { scale: 2.1, offset: 0.35 }, { scale: 1 }], { duration: 900, delay: s.x * 0.9, easing: 'ease-in-out' });
+      }
+    }
+  }
+
+  document.addEventListener('lampchange', () => {
+    celebrated = false;
+    syncSky();
+    if (reduce.matches) snapLight(); else kick();
+  });
+  const aim = (x, y) => {
+    pointer.x = x; pointer.y = y;
+    if (!lampOn()) kick();
+  };
+  addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || drag) aim(e.clientX, e.clientY); }, { passive: true });
+  // a finger leaves: keep the light mid-screen, where the desk is read while scrolling
+  addEventListener('pointerdown', (e) => {
+    aim(e.clientX, e.pointerType === 'mouse' ? e.clientY : clamp(e.clientY, innerHeight * 0.32, innerHeight * 0.68));
+  }, { passive: true });
+  // the keyboard carries the light too
+  desk.addEventListener('focusin', (e) => {
+    if (!viaKeyboard) return;
+    const c = centerOf(e.target.closest('[data-item]') || e.target);
+    aim(c.x, c.y);
+  });
+  // scrolling moves the desk under a beam that stays put, without the spring's lag
+  let scrolled = scrollY;
+  addEventListener('scroll', () => {
+    const d = scrollY - scrolled;
+    scrolled = scrollY;
+    if (lampOn()) return;
+    light.y += d;
+    bodies.forEach(castShadow);
+    drawBeam();
+  }, { passive: true });
 
   // ---------------------------------------------------------------- layout & views
   const toggle = document.querySelector('[data-tidy-toggle]');
@@ -170,6 +316,9 @@
   const layoutFor = (v) => (v !== 'desk' ? 'shelf' : narrow.matches ? 'tidy' : preferred);
   const inView = (b) => view === 'desk' || b.kind === view;
   let layout = layoutFor(view);
+  // Grid cards lie straight, except the portrait and the "now" note on a phone.
+  const loose = (b) => narrow.matches && (b.id === 'me' || b.id === 'now');
+  const gridSpot = (b) => ({ x: 0, y: 0, r: loose(b) ? b.home.r * 0.7 : 0 });
 
   const syncChrome = () => {
     if (toggle) {
@@ -251,7 +400,7 @@
       let goal;
       let delay = 0;
       if (inView(b)) {
-        goal = layout === 'scatter' ? { ...homeXY(b), r: b.home.r } : { x: 0, y: 0, r: 0 };
+        goal = layout === 'scatter' ? { ...homeXY(b), r: b.home.r } : gridSpot(b);
         delay = 70 + arriving++ * 40;
         b.away = false;
       } else if (b.away) {
@@ -274,6 +423,8 @@
       }, delay);
     }
     syncChrome();
+    if (!motion) snapLight(); else kick();
+    syncSky();
   }
 
   function setView(next, animate, push) {
@@ -297,6 +448,7 @@
   desk.dataset.view = view;
   desk.dataset.live = '';
   measure();
+  snapLight();
 
   const returning = session ? read(session, RETURN_KEY) : null;
   if (returning && session) session.removeItem(RETURN_KEY);
@@ -306,7 +458,7 @@
   const center0 = screenCenter();
   for (const b of bodies) {
     if (inView(b)) {
-      const goal = layout === 'scatter' ? { ...homeXY(b), r: b.home.r } : { x: 0, y: 0, r: 0 };
+      const goal = layout === 'scatter' ? { ...homeXY(b), r: b.home.r } : gridSpot(b);
       b.t.x = goal.x; b.t.y = goal.y; b.t.r = goal.r;
       snap(b);
     } else {
@@ -340,7 +492,7 @@
       render(b);
       setTimeout(() => {
         // aim at the spot as it is now: fonts may have resized the card meanwhile
-        const now = layout === 'scatter' ? { ...homeXY(b), r: b.home.r } : { x: 0, y: 0, r: 0 };
+        const now = layout === 'scatter' ? { ...homeXY(b), r: b.home.r } : gridSpot(b);
         Object.assign(b.t, b.away ? goal : now, { s: 1, o: 1 });
         if (layout === 'scatter') { b.v.y = -900; b.v.r = rand(-80, 80); }
         kick();
@@ -359,6 +511,8 @@
       const before = bodies.map((b) => b.w + 'x' + b.h).join();
       measure();
       if (bodies.map((b) => b.w + 'x' + b.h).join() === before) return;
+      snapLight();
+      syncSky();
       if (layout !== 'scatter') return;
       for (const b of bodies) {
         if (b.held || b.away || b.rest) continue;
@@ -372,7 +526,6 @@
 
   // ---------------------------------------------------------------- dragging
   let suppressClick = false;
-  let reading = null; // the card currently opened as a sheet
 
   desk.addEventListener('dragstart', (e) => e.preventDefault());
 
@@ -510,6 +663,8 @@
     resizeRaf = requestAnimationFrame(() => {
       if (layoutFor(view) !== layout) { relayout(false); return; }
       measure();
+      snapLight();
+      syncSky();
       if (layout !== 'scatter') return;
       for (const b of bodies) {
         if (b.held || b.away) continue;
@@ -624,6 +779,16 @@
   const stopAnims = () => { for (const a of anims) { try { a.finish(); } catch {} } anims = []; };
   const cancelAnims = () => { for (const a of anims) { try { a.cancel(); } catch {} } anims = []; };
   const dropMorph = () => { if (morph) { morph.root.remove(); morph = null; } };
+  // The flying paper is above the darkness, so with the lamp off it lands bright: let it
+  // fade over the real card, which already lies in the dark, instead of cutting to it.
+  const dimMorph = () => {
+    const el = morph.root, held = anims;
+    morph = null; anims = [];
+    el.animate([{}, { opacity: 0 }], { duration: 260, easing: 'ease-out', fill: 'forwards' }).onfinish = () => {
+      el.remove();
+      for (const a of held) a.cancel();
+    };
+  };
   const allDone = (list) => Promise.all(list.map((a) => a.finished));
   const at = (x, y, r, sx, sy) =>
     `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${r.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
@@ -747,7 +912,7 @@
     };
 
     if (reduce.matches) {
-      b.el.style.visibility = 'hidden';
+      hide(b, true);
       reading.list = flyOut(centerOf(b.el), b, true);
       finish();
       return;
@@ -755,7 +920,7 @@
 
     const S = frame.getBoundingClientRect();
     const P = paperOf(b);
-    b.el.style.visibility = 'hidden';
+    hide(b, true);
     reader.classList.add('is-morphing');
     morph = buildMorph(b, S, sheet);
     const D = OPEN.duration;
@@ -783,7 +948,8 @@
     root.classList.add('is-closing');
 
     const done = () => {
-      b.el.style.visibility = '';
+      hide(b, false);
+      if (morph && !lampOn()) dimMorph();
       dropMorph();
       cancelAnims();
       reader.hidden = true;
@@ -873,14 +1039,14 @@
     nb.t.x = nb.rest.x; nb.t.y = nb.rest.y; nb.t.r = nb.rest.r;
     nb.rest = null;
     snap(nb);
-    nb.el.style.visibility = 'hidden';
+    hide(nb, true);
     // the old one joins the cards parked off-screen
     ob.rest = { x: ob.t.x, y: ob.t.y, r: ob.t.r };
     const c = centerOf(nb.el);
     const goal = awayFrom(ob, c);
     ob.t.x = goal.x; ob.t.y = goal.y; ob.t.r = goal.r;
     snap(ob);
-    ob.el.style.visibility = '';
+    hide(ob, false);
     list[k] = { b: ob, goal };
     // flyIn brings the far cards first, the ones next to the open card last
     const d = desk.getBoundingClientRect();

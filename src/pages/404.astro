@@ -2,7 +2,7 @@
 import Base from '../layouts/Base.astro';
 ---
 
-<Base title="Not found" description="This page fell off the desk.">
+<Base title="Not found" description="This page fell off the desk." dark>
   <main class="lost">
     <a class="item card surface" href="/">
       <div class="card__meta mono"><span>404</span><span>lost</span></div>
@@ -10,4 +10,40 @@ import Base from '../layouts/Base.astro';
       <p class="card__summary">Nothing here. Head back and pick something else up →</p>
     </a>
   </main>
+  <!-- It's dark under the desk. The light looks around, then finds the card. -->
+  <div class="dark" aria-hidden="true"><div class="dark__beam" data-beam></div></div>
+  <script is:inline>
+    (() => {
+      const beam = document.querySelector('[data-beam]');
+      const card = document.querySelector('.lost .card');
+      const still = matchMedia('(prefers-reduced-motion: reduce)');
+      const onCard = () => {
+        const r = card.getBoundingClientRect();
+        return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      };
+      let at = still.matches ? onCard() : { x: innerWidth * 0.24, y: innerHeight * 0.3 };
+      let to = at, raf = 0, last = 0;
+      const draw = () => { beam.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) scale(4)`; };
+      const step = (now) => {
+        const k = still.matches ? 1 : 1 - Math.exp(-(now - last) / 110);
+        last = now;
+        at = { x: at.x + (to.x - at.x) * k, y: at.y + (to.y - at.y) * k };
+        draw();
+        raf = Math.hypot(to.x - at.x, to.y - at.y) > 0.3 ? requestAnimationFrame(step) : 0;
+      };
+      const aim = (p) => {
+        to = p;
+        if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); }
+      };
+      let found = setTimeout(() => aim(onCard()), 900);
+      addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse') return;
+        clearTimeout(found);
+        aim({ x: e.clientX, y: e.clientY });
+      }, { passive: true });
+      card.addEventListener('focus', () => aim(onCard()));
+      addEventListener('resize', () => aim(onCard()));
+      draw();
+    })();
+  </script>
 </Base>
