@@ -10,6 +10,13 @@ const { current, deskControls } = Astro.props;
 
 <header class="bar">
   <a class="bar__home" href="/" data-nav="desk">pliffdax<span>.</span>dev</a>
+  {
+    deskControls && (
+      <div class="lamp" data-lamp-chain hidden>
+        <button type="button" class="lamp__knob" data-lamp-knob aria-label="Desk lamp" aria-pressed="true" />
+      </div>
+    )
+  }
   <nav aria-label="Main">
     {
       deskControls && (

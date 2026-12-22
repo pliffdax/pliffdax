@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://pliffdax.dev">
-    <img src="images/desk.svg" width="100%" alt="A dark wooden desk with a polaroid portrait, an index card that says pliffdax, a project folder and a sticky note.">
+    <img src="images/desk.svg" width="100%" alt="A dark walnut desk under a lamp: a polaroid portrait, a business card, a sticky note, a project folder and an index card.">
   </a>
 </p>
 
@@ -43,6 +43,8 @@ The source of [pliffdax.dev](https://pliffdax.dev): a static [Astro](https://ast
 
 **The desk.** The front page is a desk you can rearrange. Cards are dragged with a small hand-written spring loop (they lean into the pull and slide when thrown), the layout is remembered per visitor, and **tidy up** lines everything up.
 
+**The lamp.** Cards cast their shadows away from one light. Pull the chain in the top bar and the lamp goes out: the light becomes a beam at the cursor, and glow stars stuck to the desk show wherever no card covers them. Clear the desk to read all forty.
+
 **Opening a card.** A note or project lifts off the desk and unfolds into a sheet while everything else slides out of view; the folded corner, a click on the empty desk or <kbd>Esc</kbd> puts it back. The paper's flight runs on the Web Animations API, so it stays on the compositor.
 
 **Notes and projects.** `/notes` and `/projects` are the same desk: cards that don't belong fly off, the rest settle into a grid. Every note and project is also a plain static page.
@@ -64,5 +66,12 @@ automatically publishes to the VPS. See [deployment and rollback](ops/README.md)
 | “Now” and its history | `src/data/now.ts` |
 | Default spots on the desk | `src/lib/layout.ts` |
 | Desk engine | `src/scripts/desk.js` |
+| Lamp chain | `src/scripts/lamp.js` |
+| Glow stars | `src/lib/sky.ts` |
+| Desk wood and paper textures | `images/desk/` |
+| Link preview image (a screenshot, update by hand) | `images/og.jpg` |
+| Picture at the top of this README (card screenshots, update by hand) | `images/desk.svg` |
+
+The wood is [American Walnut Veneer](https://polyhaven.com/a/american_walnut_veneer) from Poly Haven (CC0).
 
 </details>

@@ -3,6 +3,7 @@ import '../styles/global.css';
 import { getImage } from 'astro:assets';
 import favicon from '../../images/favicon.png';
 import avatar from '../../images/avatar.png';
+import og from '../../images/og.jpg';
 import TopBar from '../components/TopBar.astro';
 import { site } from '../data/now';
 
@@ -11,16 +12,18 @@ interface Props {
   description?: string;
   current?: 'notes' | 'projects';
   deskControls?: boolean;
+  /** open with the lamp off, whatever the visitor chose on the desk */
+  dark?: boolean;
 }
 
-const { title, description = site.tagline, current, deskControls = false } = Astro.props;
+const { title, description = site.tagline, current, deskControls = false, dark = false } = Astro.props;
 const fullTitle = title ? `${title} · ${site.domain}` : site.domain;
 const touchIcon = await getImage({ src: avatar, width: 180, height: 180, format: 'png' });
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="en" data-lamp={dark ? 'off' : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -33,6 +36,18 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.domain} />
+    <meta property="og:image" content={new URL(og.src, Astro.site)} />
+    <meta property="og:image:width" content={String(og.width)} />
+    <meta property="og:image:height" content={String(og.height)} />
+    <meta property="og:image:alt" content="A dark wooden desk under a lamp, with a polaroid, project folders and note cards." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="alternate" type="application/rss+xml" title={`${site.domain} notes`} href="/rss.xml" />
+    <script is:inline>
+      // before first paint, so a desk left in the dark doesn't flash lit
+      try { if (localStorage.getItem('pliffdax:desk:lamp') === 'off') document.documentElement.dataset.lamp = 'off'; } catch {}
+    </script>
   </head>
   <body>
     <div class="page">

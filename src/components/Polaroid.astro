@@ -16,6 +16,8 @@ const { layout } = Astro.props;
   data-r={layout.r}
   style="view-transition-name: item-me"
 >
-  <Image src={avatar} width={176} height={176} densities={[1, 2]} format="webp" quality={82} alt="Portrait of pliffdax" loading="eager" />
+  <div class="polaroid__print">
+    <Image src={avatar} width={256} height={256} densities={[1, 2]} format="webp" quality={82} alt="Portrait of pliffdax" loading="eager" />
+  </div>
   <figcaption class="mono"><strong>pliffdax</strong><span>2026</span></figcaption>
 </figure>

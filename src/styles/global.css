@@ -10,7 +10,7 @@
   --desk: #1e1915;
   --desk-hi: #2b231d;
   --desk-ink: #e9dfcd;
-  --desk-ink-soft: rgb(233 223 205 / 0.55);
+  --desk-ink-soft: rgb(240 230 212 / 0.74);
 
   --paper: #f3ecdf;
   --paper-edge: #e3d7c3;
@@ -22,6 +22,12 @@
   --ink: #231c17;
   --ink-soft: #6b5d50;
   --rule: rgb(35 28 23 / 0.1);
+
+  /* paper: fibre grain, light from the lamp fading down the sheet, and a corner that
+     has lifted a little: a dark fold, then the lit edge past it */
+  --grain: url('../../images/desk/paper.webp') 0 0 / 180px;
+  --sheen: linear-gradient(172deg, rgb(255 250 236 / 0.34), transparent 42%, rgb(74 46 20 / 0.13));
+  --curl: linear-gradient(315deg, rgb(255 252 242 / 0.5) 0, rgb(255 252 242 / 0.14) 15px, rgb(88 58 28 / 0.15) 25px, transparent 54px);
 
   --gold: #d4a84b;
   --terra: #c2603f;
@@ -60,17 +66,43 @@ body {
   overflow-x: clip;
 }
 
-/* the desk surface: a fixed layer instead of background-attachment: fixed */
+/* The desk surface: a photo of walnut veneer, graded dark (American Walnut Veneer from
+   Poly Haven, CC0). A fixed layer instead of background-attachment: fixed. The lamp's
+   pool of light and the falloff to the corners are drawn over it. */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
-  background-image:
-    radial-gradient(120% 90% at 50% 0%, rgb(255 220 170 / 0.07), transparent 60%),
-    radial-gradient(140% 120% at 50% 120%, rgb(0 0 0 / 0.55), transparent 60%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.9' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.55 0 0 0 0 0.4 0 0 0 0 0.28 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background:
+    radial-gradient(48% 62% at 50% -4%, rgb(255 206 140 / 0.3), rgb(255 190 116 / 0.12) 52%, transparent),
+    radial-gradient(95% 105% at 50% 18%, transparent 38%, rgb(8 4 2 / 0.4) 78%, rgb(6 3 1 / 0.72)),
+    url('../../images/desk/walnut.webp') 50% 0 / cover no-repeat;
   pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  body::before {
+    background:
+      radial-gradient(110% 40% at 50% -4%, rgb(255 206 140 / 0.26), rgb(255 190 116 / 0.1) 52%, transparent),
+      radial-gradient(130% 90% at 50% 20%, transparent 38%, rgb(6 3 1 / 0.6)),
+      url('../../images/desk/walnut-phone.webp') 50% 0 / cover no-repeat;
+  }
+}
+
+/* a sheet opened as its own page has no dark layer over the desk, so dim the wood */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: rgb(8 9 20 / 0.74);
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-lamp='off'] body:has([data-sheet-page])::after {
+  opacity: 1;
 }
 
 a {
@@ -112,6 +144,7 @@ img {
    of the page: cards flying up pass under the bar and leave at the screen edge
    instead of being cut off where the bar ends. */
 .page {
+  position: relative;
   overflow: clip;
 }
 
@@ -132,6 +165,7 @@ img {
 }
 
 .bar__home {
+  position: relative;
   margin-right: auto;
   color: var(--desk-ink);
   font-weight: 500;
@@ -142,7 +176,10 @@ img {
   color: var(--gold);
 }
 
+/* above the lamp chain's hit area, which reaches the links on small phones */
 .bar nav {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 20px;
@@ -161,7 +198,7 @@ img {
   color: var(--desk-ink);
 }
 
-.bar button {
+.bar nav button {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -174,12 +211,20 @@ img {
   cursor: pointer;
 }
 
-.bar button:hover {
+.bar nav button:hover {
   border-color: rgb(233 223 205 / 0.4);
 }
 
 .bar button[hidden] {
   display: none;
+}
+
+/* off the desk view the button keeps its room, so the lamp chain hangs still */
+@media (min-width: 761px) {
+  .bar button[data-tidy-toggle][hidden] {
+    display: inline-flex;
+    visibility: hidden;
+  }
 }
 
 .bar__glyph {
@@ -200,10 +245,233 @@ img {
   }
 }
 
+@media (max-width: 380px) {
+  .bar {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .bar nav {
+    gap: 10px;
+  }
+  .bar nav a {
+    white-space: nowrap;
+  }
+}
+
+/* ------------------------------------------------------------------ lamp */
+
+/* A zero-width anchor in the middle of the bar's free space; lamp.js hangs the
+   chain from it. Each bead is its own element, moved with transform only. */
+.lamp {
+  --chain: 96;
+  position: relative;
+  align-self: flex-start;
+  width: 0;
+  height: 0;
+  margin-right: auto;
+}
+
+.lamp[hidden] {
+  display: none;
+}
+
+.lamp__bead,
+.bar .lamp__knob {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+.lamp__bead {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffe9b0, var(--gold) 45%, #6d4f1c);
+  pointer-events: none;
+}
+
+/* the hit area; the brass bell itself is ::before */
+.bar .lamp__knob {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  transform-origin: 50% 10px;
+  touch-action: none;
+  cursor: grab;
+}
+
+.bar .lamp__knob:active {
+  cursor: grabbing;
+}
+
+.lamp__knob::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  width: 13px;
+  height: 20px;
+  margin-left: -6.5px;
+  border-radius: 45% 45% 50% 50% / 70% 70% 22% 22%;
+  background:
+    linear-gradient(180deg, transparent 76%, rgb(60 38 8 / 0.55) 76% 82%, transparent 82%),
+    linear-gradient(90deg, #7a5a22, #f4d58a 32%, var(--gold) 55%, #6d4f1c);
+  box-shadow: 0 5px 8px rgb(0 0 0 / 0.35);
+}
+
+/* The darkness: over the desk, under the bar and the open sheet. The beam is drawn at
+   a quarter of its size and scaled up, so the layer stays small; only its transform
+   changes as it follows the light. */
+.dark {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  overflow: hidden;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.45s var(--ease-out),
+    visibility 0s 0.45s;
+}
+
+[data-lamp='off'] .dark {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.16s ease-out;
+}
+
+.dark__beam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 54vmax;
+  height: 54vmax;
+  margin: -27vmax 0 0 -27vmax;
+  background: radial-gradient(
+    circle,
+    rgb(255 196 120 / 0.1) 0,
+    rgb(120 84 48 / 0.12) 34px,
+    rgb(18 15 22 / 0.5) 66px,
+    rgb(8 9 20 / 0.8) 100px,
+    rgb(7 8 18 / 0.88) 140px
+  );
+  transform: scale(4);
+  will-change: transform;
+}
+
+/* ------------------------------------------------------------------ glow stars */
+
+/* Same box as the desk's first screen, above the darkness. desk.js decides which
+   stars are not under a card. Lengths are in thousandths of the word's width. */
+.sky {
+  position: absolute;
+  top: var(--bar-h);
+  left: 0;
+  right: 0;
+  z-index: 810;
+  --sky-h: max(640px, calc(100svh - var(--bar-h)));
+  height: var(--sky-h);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+[data-lamp='off'] .sky {
+  opacity: 1;
+  transition: opacity 1.4s 0.15s;
+}
+
+.sky__word {
+  position: absolute;
+  /* The word is 0.33 as tall as it is wide. Keep 365px free above it: the polaroid
+     needs a spot that covers no star, or the desk can never be cleared. */
+  --w: min(82vw, 1240px, (var(--sky-h) - 409px) / 0.33);
+  left: 50%;
+  top: max(48%, calc(365px + var(--w) * 0.165));
+  width: var(--w);
+  translate: -50% -50%;
+  container-type: inline-size;
+}
+
+.sky__star,
+.sky__line {
+  position: absolute;
+  left: calc(var(--x) * 0.1cqw);
+  top: calc(var(--y) * 0.1cqw);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.sky__star.is-out {
+  opacity: 1;
+}
+
+.sky__star::before {
+  content: '';
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(170 255 205 / 0.34), rgb(150 255 195 / 0.1) 38%, transparent 68%);
+}
+
+.sky__star::after {
+  content: '';
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  translate: -50% -50%;
+  rotate: var(--turn);
+  background: #d9ffe6;
+  clip-path: polygon(50% 0, 63% 34%, 98% 36%, 70% 58%, 80% 93%, 50% 73%, 20% 93%, 30% 58%, 2% 36%, 37% 34%);
+}
+
+.sky__line {
+  width: calc(var(--len) * 0.1cqw);
+  height: 1.5px;
+  margin-top: -0.75px;
+  background: linear-gradient(90deg, transparent 12px, rgb(170 255 205 / 0.4) 12px calc(100% - 12px), transparent calc(100% - 12px));
+  transform: rotate(var(--turn));
+  transform-origin: 0 50%;
+}
+
+.sky__line.is-out {
+  opacity: 1;
+  transition-delay: 0.2s;
+}
+
+.sky__count {
+  position: absolute;
+  inset: auto 0 20px;
+  margin: 0;
+  text-align: center;
+  color: rgb(190 255 214 / 0.8);
+}
+
+.desk:not([data-layout='scatter']) ~ .sky .sky__count,
+.is-reading .sky__count {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .sky {
+    display: none;
+  }
+}
+
 /* ------------------------------------------------------------------ desk */
 
+/* isolated: however often cards are picked up, they stay under the dark and the bar */
 .desk {
   position: relative;
+  isolation: isolate;
   min-height: max(640px, calc(100svh - var(--bar-h)));
 }
 
@@ -232,16 +500,17 @@ img {
 
 .desk__hint {
   position: absolute;
-  left: clamp(16px, 3vw, 32px);
-  bottom: 20px;
+  inset: auto 0 20px;
   margin: 0;
+  text-align: center;
   color: var(--desk-ink-soft);
   pointer-events: none;
   transition: opacity 0.6s;
 }
 
 .desk__hint.is-gone,
-.desk:not([data-layout='scatter']) .desk__hint {
+.desk:not([data-layout='scatter']) .desk__hint,
+[data-lamp='off'] .desk__hint {
   opacity: 0;
 }
 
@@ -308,6 +577,14 @@ img {
   color: var(--desk-ink-soft);
 }
 
+.desk__shelf-head a {
+  text-underline-offset: 3px;
+}
+
+.desk__shelf-head a:hover {
+  color: var(--desk-ink);
+}
+
 @keyframes shelf-head-in {
   from {
     opacity: 0;
@@ -345,9 +622,45 @@ img {
     flex-direction: column;
     align-items: stretch;
   }
+  /* portrait and "now" side by side, the business card across below them */
   .desk[data-layout='tidy'] .desk__group--intro .desk__cards {
-    flex-direction: row;
-    align-items: flex-start;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 22px 14px;
+  }
+  .desk[data-layout='tidy'] .polaroid {
+    flex: 4 1 0;
+    min-width: 0;
+    max-width: 200px;
+    padding: 9px 9px 0;
+  }
+  .desk[data-layout='tidy'] .polaroid figcaption {
+    padding: 10px 1px 13px;
+  }
+  .desk[data-layout='tidy'] .polaroid figcaption strong {
+    font-size: 20px;
+  }
+  .desk[data-layout='tidy'] .now {
+    flex: 5 1 0;
+    min-width: 0;
+    max-width: 236px;
+  }
+  .desk[data-layout='tidy'] .now__face {
+    min-height: 186px;
+    padding: 22px 16px 14px;
+  }
+  .desk[data-layout='tidy'] .now__text {
+    font-size: 19px;
+  }
+  .desk[data-layout='tidy'] .bizcard {
+    flex: 1 0 100%;
+  }
+  .lamp {
+    --chain: 48;
+  }
+  .bar .lamp__knob {
+    width: 40px;
+    margin-left: -20px;
   }
   .desk[data-layout='tidy'] :is(.card, .folder),
   .desk[data-view='notes'] .card,
@@ -363,7 +676,6 @@ img {
 /* ------------------------------------------------------------------ items */
 
 .item {
-  --lift: 0;
   position: relative;
   display: block;
   color: var(--ink);
@@ -389,39 +701,114 @@ img {
   pointer-events: none;
 }
 
-/* one shadow driven by the engine's --lift (0 = resting, 1 = in hand) */
+/* the cut edge of the paper: lit on top, a thin darker side below */
 .surface {
+  --edge: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 0 #c9bb9f, 0 1.5px 0 #8d7d63;
   box-shadow:
-    0 1px 0 rgb(255 255 255 / 0.5) inset,
-    0 calc(1px + var(--lift) * 6px) calc(2px + var(--lift) * 6px) rgb(0 0 0 / calc(0.32 - var(--lift) * 0.12)),
-    0 calc(6px + var(--lift) * 26px) calc(14px + var(--lift) * 36px) rgb(0 0 0 / calc(0.32 + var(--lift) * 0.12));
+    var(--edge),
+    0 2px 3px rgb(0 0 0 / 0.4),
+    0 8px 16px rgb(0 0 0 / 0.36);
 }
 
-/* -- polaroid */
+/* with the engine, only the contact line; .cast falls away from the light */
+.desk[data-live] .surface {
+  box-shadow: var(--edge), 0 2px 3px rgb(10 4 0 / 0.5);
+}
+
+/* Three soft pieces: the body of the shadow, and a darker one under each lifted lower
+   corner, so the sheet doesn't look glued down. */
+.cast {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 50% 40%;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.cast::before {
+  content: '';
+  position: absolute;
+  inset: 16px 14px 18px;
+  border-radius: 4px;
+  background: rgb(8 3 0 / 0.5);
+  box-shadow: 0 0 22px 13px rgb(8 3 0 / 0.5);
+}
+
+.cast::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: 13px;
+  width: 58%;
+  height: 26px;
+  border-radius: 50% 4px 12px 50%;
+  background: rgb(8 3 0 / 0.42);
+  box-shadow: 0 6px 13px 8px rgb(8 3 0 / 0.42);
+  transform: rotate(3deg);
+  transform-origin: 0 100%;
+}
+
+.cast[data-kind='projects']::before {
+  top: 36px;
+}
+
+/* -- polaroid: the biggest thing on the desk */
 .polaroid {
-  width: 200px;
-  padding: 12px 12px 0;
-  background: #f7f2e8;
-  border-radius: 2px;
+  width: 288px;
+  padding: 16px 16px 0;
+  background: var(--sheen), var(--grain), #f4efe4;
+  border-radius: 3px;
+}
+
+/* short windows: keep the name clear of the business card below */
+@media (min-width: 761px) and (max-height: 740px) {
+  .polaroid {
+    width: 244px;
+    padding: 14px 14px 0;
+  }
+}
+
+/* the print sits a hair below the frame, with a streak of lamp light across it */
+.polaroid__print {
+  position: relative;
+}
+
+.polaroid__print::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(118deg, rgb(255 246 224 / 0.2), rgb(255 246 224 / 0.05) 30%, transparent 31%);
+  box-shadow:
+    inset 0 1px 3px rgb(30 16 6 / 0.6),
+    inset 0 0 0 1px rgb(30 16 6 / 0.16);
+  pointer-events: none;
 }
 
 .polaroid img {
-  width: 176px;
-  height: 176px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
   object-fit: cover;
-  filter: saturate(0.92) contrast(1.02);
+  filter: saturate(0.9) contrast(1.03) sepia(0.08);
 }
 
 .polaroid figcaption {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  padding: 12px 2px 14px;
+  padding: 17px 2px 21px;
   color: var(--ink-soft);
 }
 
 .polaroid figcaption strong {
   color: var(--ink);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-size: 27px;
+  line-height: 1;
+  font-weight: 680;
+  letter-spacing: -0.03em;
 }
 
 /* -- sticky "now" note */
@@ -446,8 +833,11 @@ img {
   flex-direction: column;
   min-height: 210px;
   padding: 26px 20px 16px;
+  /* the glued strip on top lies flat; below it the note bends up towards you */
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.16), transparent 30%),
+    var(--curl),
+    linear-gradient(180deg, rgb(92 58 0 / 0.13), transparent 34px, rgb(255 244 200 / 0.26) 62%, rgb(110 70 0 / 0.14)),
+    var(--grain),
     var(--sticky);
   border-radius: 2px 2px 14px 2px / 2px 2px 6px 2px;
   backface-visibility: hidden;
@@ -457,7 +847,8 @@ img {
 .now__face--back {
   transform: rotateY(180deg);
   background:
-    linear-gradient(180deg, rgb(0 0 0 / 0.04), transparent 40%),
+    linear-gradient(180deg, rgb(92 58 0 / 0.13), transparent 34px, rgb(110 70 0 / 0.12)),
+    var(--grain),
     #dcb253;
 }
 
@@ -542,7 +933,8 @@ img {
   left: 0;
   height: 26px;
   padding: 5px 16px 0 14px;
-  background: var(--kraft);
+  background: linear-gradient(180deg, rgb(255 240 210 / 0.26), transparent 70%), var(--grain), var(--kraft);
+  box-shadow: inset 0 1px 0 rgb(255 244 220 / 0.6);
   border-radius: 6px 10px 0 0;
   color: rgb(35 28 23 / 0.62);
   text-transform: uppercase;
@@ -553,8 +945,11 @@ img {
 .folder__body {
   position: relative;
   padding: 20px 20px 18px;
+  /* the crease where the cover folds, then the board itself */
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.12), transparent 40%),
+    linear-gradient(180deg, transparent 9px, rgb(70 42 12 / 0.2) 9px 10px, rgb(255 240 210 / 0.3) 10px 11px, transparent 11px),
+    linear-gradient(170deg, rgb(255 240 210 / 0.24), transparent 45%, rgb(70 42 12 / 0.17)),
+    var(--grain),
     var(--kraft);
   border-radius: 0 6px 6px 6px;
 }
@@ -566,9 +961,10 @@ img {
   inset: -8px 14px auto auto;
   width: 46%;
   height: 22px;
-  background: var(--paper);
+  background: linear-gradient(90deg, #fffaf0, #e9dfcb);
   border-radius: 2px 2px 0 0;
-  box-shadow: 0 -1px 2px rgb(0 0 0 / 0.08);
+  /* a second sheet behind the first */
+  box-shadow: 0 -1px 2px rgb(40 20 0 / 0.2), -9px 3px 0 -1px #dccfb6;
   z-index: -1;
   transition: transform 0.4s var(--ease-spring);
 }
@@ -597,7 +993,7 @@ img {
   flex-wrap: wrap;
   gap: 6px 12px;
   align-items: center;
-  color: rgb(35 28 23 / 0.66);
+  color: rgb(35 28 23 / 0.8);
 }
 
 /* -- status dot */
@@ -613,11 +1009,12 @@ img {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--dot, currentColor);
 }
 
+/* only the dot is coloured: terra or olive text on kraft is too faint to read */
 .status[data-status='in progress'] {
-  color: var(--terra);
+  --dot: #b3441f;
 }
 
 /* the pulse ring is its own dot animated with transform and opacity, so it never
@@ -630,13 +1027,13 @@ img {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: currentColor;
+  background: var(--dot);
   animation: pulse 2.4s ease-in-out infinite;
   pointer-events: none;
 }
 
 .status[data-status='ongoing'] {
-  color: var(--olive);
+  --dot: #59622b;
 }
 
 .status[data-status='paused'],
@@ -663,9 +1060,12 @@ img {
   padding: 16px 18px 18px;
   background:
     linear-gradient(var(--terra), var(--terra)) 0 34px / 100% 1.5px no-repeat,
-    repeating-linear-gradient(180deg, transparent 0 25px, rgb(70 110 160 / 0.13) 25px 26px) 0 36px / 100% calc(100% - 36px) no-repeat,
+    var(--curl),
+    repeating-linear-gradient(180deg, transparent 0 25px, rgb(70 110 160 / 0.17) 25px 26px) 0 36px / 100% calc(100% - 36px) no-repeat,
+    var(--sheen),
+    var(--grain),
     var(--paper);
-  border-radius: 3px;
+  border-radius: 3px 3px 9px 3px / 3px 3px 5px 3px;
 }
 
 .card__meta {
@@ -692,12 +1092,6 @@ img {
   font-size: 14.5px;
   line-height: 26px;
   color: rgb(35 28 23 / 0.72);
-}
-
-@property --lift {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
 }
 
 /* ------------------------------------------------------------------ sheet (entry page) */
@@ -873,12 +1267,16 @@ img {
 .morph--note .morph__face {
   background:
     linear-gradient(var(--terra), var(--terra)) 0 0 / 100% 3px no-repeat,
+    var(--sheen),
+    var(--grain),
     var(--paper);
 }
 
 .morph--folder .morph__face {
   background:
     linear-gradient(var(--kraft), var(--kraft)) 0 0 / 100% 10px no-repeat,
+    var(--sheen),
+    var(--grain),
     var(--paper);
 }
 
@@ -925,12 +1323,16 @@ html.is-reading:not(.is-closing) .desk .desk__shelf-head[data-for] {
 .sheet--folder {
   background:
     linear-gradient(var(--kraft), var(--kraft)) 0 0 / 100% 10px no-repeat,
+    var(--sheen),
+    var(--grain),
     var(--paper);
 }
 
 .sheet--note {
   background:
     linear-gradient(var(--terra), var(--terra)) 0 0 / 100% 3px no-repeat,
+    var(--sheen),
+    var(--grain),
     var(--paper);
 }
 
@@ -1055,7 +1457,6 @@ html.is-reading:not(.is-closing) .desk .desk__shelf-head[data-for] {
 
 .lost .card {
   transform: rotate(-3deg);
-  --lift: 0.3;
 }
 
 /* ------------------------------------------------------------------ view transitions */
@@ -1120,7 +1521,9 @@ html.is-reading:not(.is-closing) .desk .desk__shelf-head[data-for] {
   padding: 16px 20px 18px;
   background:
     linear-gradient(90deg, var(--terra) 0 3px, transparent 3px),
-    #faf6ee;
+    var(--sheen),
+    var(--grain),
+    #f8f3e9;
   border-radius: 3px;
 }
 

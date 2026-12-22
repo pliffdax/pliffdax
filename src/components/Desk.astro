@@ -4,9 +4,11 @@ import NowNote from './NowNote.astro';
 import BizCard from './BizCard.astro';
 import ProjectFolder from './ProjectFolder.astro';
 import NoteCard from './NoteCard.astro';
+import Sky from './Sky.astro';
 import { getNotes, getProjects } from '../lib/content';
 import { fixedSpots, noteSpot, projectSpot } from '../lib/layout';
 import deskScript from '../scripts/desk.js?raw';
+import lampScript from '../scripts/lamp.js?raw';
 
 export type DeskView = 'desk' | 'notes' | 'projects';
 interface Props {
@@ -21,7 +23,7 @@ const [projects, notes] = await Promise.all([getProjects(), getNotes()]);
 
   <header class="desk__shelf-head" data-for="notes">
     <h2>Notes</h2>
-    <p>Short ones, newest first.</p>
+    <p>Short ones, newest first. Also as <a href="/rss.xml">RSS</a>.</p>
   </header>
   <header class="desk__shelf-head" data-for="projects">
     <h2>Projects</h2>
@@ -50,8 +52,12 @@ const [projects, notes] = await Promise.all([getProjects(), getNotes()]);
     </div>
   </section>
 
-  <p class="desk__hint mono" data-hint aria-hidden="true">drag anything around · click to open</p>
+  <p class="desk__hint mono" data-hint aria-hidden="true">drag anything around · click to open · pull the chain</p>
 </main>
+
+<!-- Lamp off: a dark sheet over the desk with a soft hole that follows the cursor. -->
+<div class="dark" aria-hidden="true"><div class="dark__beam" data-beam></div></div>
+<Sky />
 
 <!-- A note or project opened in place: the sheet is fetched from its own static page. -->
 <div class="reader" data-reader role="dialog" aria-modal="true" hidden>
@@ -63,3 +69,4 @@ const [projects, notes] = await Promise.all([getProjects(), getNotes()]);
 <!-- Inline and synchronous on purpose: cards must be in place before first paint,
      so a view transition back to the desk lands on the right spot. -->
 <script is:inline set:html={deskScript} />
+<script is:inline set:html={lampScript} />
