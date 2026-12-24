@@ -165,6 +165,10 @@
     castShadow(b);
   };
 
+  // A card that is read was picked up, so it goes back on top of the pile. The sheet lands
+  // above every card: at its old level the ones over it would jump in front at the end.
+  const raise = (b) => { b.z = ++zTop; render(b); };
+
   const snap = (b) => {
     for (const p of PROPS) { b[p] = b.t[p]; b.v[p] = 0; }
     render(b);
@@ -730,8 +734,17 @@
       // Without a cross-document view transition (unsupported, or none ran) nothing
       // shrinks the sheet onto the card, so set the card down instead of popping it in.
       const drop = () => { home.o = 0; home.s = 1.06; render(home); kick(); };
-      if ('onpagereveal' in window) addEventListener('pagereveal', (e) => { if (!e.viewTransition) drop(); }, { once: true });
-      else drop();
+      raise(home);
+      if ('onpagereveal' in window) {
+        // The transition stacks what the old page had (this sheet) below everything new,
+        // whatever the z-index of the card; the class lifts it (global.css).
+        home.el.style.viewTransitionClass = 'card returned';
+        const settle = () => { home.el.style.viewTransitionClass = ''; };
+        addEventListener('pagereveal', (e) => {
+          if (e.viewTransition) e.viewTransition.finished.then(settle, settle);
+          else { settle(); drop(); }
+        }, { once: true });
+      } else drop();
     }
   }
 
@@ -899,6 +912,7 @@
     desk.inert = true;
     if (toggle) toggle.disabled = true;
     b.hover = false; b.t.l = 0; b.t.s = 1;
+    raise(b);
     if (push) history.pushState({ view, reader: b.id, href }, '', href);
     document.title = data.title;
 
@@ -1039,6 +1053,7 @@
     nb.t.x = nb.rest.x; nb.t.y = nb.rest.y; nb.t.r = nb.rest.r;
     nb.rest = null;
     snap(nb);
+    raise(nb);
     hide(nb, true);
     // the old one joins the cards parked off-screen
     ob.rest = { x: ob.t.x, y: ob.t.y, r: ob.t.r };

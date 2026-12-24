@@ -1478,6 +1478,15 @@ html.is-reading:not(.is-closing) .desk .desk__shelf-head[data-for] {
   animation-timing-function: cubic-bezier(0.25, 0.9, 0.25, 1);
 }
 
+/* the card being put back lands on top of the others, still under the bar (desk.js) */
+::view-transition-group(*.returned) {
+  z-index: 1;
+}
+
+::view-transition-group(bar) {
+  z-index: 2;
+}
+
 ::view-transition-old(*.card) {
   animation: vt-out 0.22s ease-out both;
 }
