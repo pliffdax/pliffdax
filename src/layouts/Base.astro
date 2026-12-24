@@ -12,14 +12,17 @@ interface Props {
   description?: string;
   current?: 'notes' | 'projects';
   deskControls?: boolean;
+  /** publication date of a note; marks the page as an article in link previews */
+  published?: Date;
   /** open with the lamp off, whatever the visitor chose on the desk */
   dark?: boolean;
 }
 
-const { title, description = site.tagline, current, deskControls = false, dark = false } = Astro.props;
-const fullTitle = title ? `${title} · ${site.domain}` : site.domain;
+const { title, description = site.tagline, current, deskControls = false, published, dark = false } = Astro.props;
+const fullTitle = title && title !== site.domain ? `${title} · ${site.domain}` : site.domain;
 const touchIcon = await getImage({ src: avatar, width: 180, height: 180, format: 'png' });
-const canonical = new URL(Astro.url.pathname, Astro.site);
+// With build.format 'file' the path ends in .html; the site is linked without it.
+const canonical = new URL(Astro.url.pathname.replace(/(\/index)?\.html$/, '') || '/', Astro.site);
 ---
 
 <!doctype html>
@@ -36,7 +39,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={published ? 'article' : 'website'} />
+    {published && <meta property="article:published_time" content={published.toISOString()} />}
     <meta property="og:site_name" content={site.domain} />
     <meta property="og:image" content={new URL(og.src, Astro.site)} />
     <meta property="og:image:width" content={String(og.width)} />
