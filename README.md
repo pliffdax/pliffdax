@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://pliffdax.dev">
-    <img src="images/desk.svg" width="100%" alt="A dark walnut desk under a lamp: a polaroid portrait, a business card, a sticky note, a project folder and an index card.">
+    <img src="images/desk.svg" width="100%" alt="A snowy desk under a string of warm lights: a polaroid portrait in a Santa hat, a business card, a sticky note, a project folder, an index card and 2027 drawn in the snow.">
   </a>
 </p>
 
