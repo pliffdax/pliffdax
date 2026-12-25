@@ -1,7 +1,7 @@
 // Snow on the desk.
 // - Ground: a height map (one number per ~3px cell) kept on the CPU and lit by a WebGL
-//   shader from wherever the desk's light is. The cursor grazes it, a press digs down to
-//   the wood, a dragged card ploughs it and a card at rest leaves its print. It snows,
+//   shader from wherever the desk's light is. Pressing and dragging digs down to the
+//   wood, a dragged card ploughs it and a card at rest leaves its print. It snows,
 //   so every mark slowly fills up again.
 // - Air: flakes sink from the viewer to the desk. One that lands on a card melts there.
 // Only the changed rectangle is uploaded and drawn again, so an untouched desk costs
@@ -676,23 +676,21 @@
   // ---------------------------------------------------------------- hand
   let hand = null, digging = false;
   const onSnow = (e) => !(e.target.closest && e.target.closest('[data-item], .bar, .reader, .sheet-frame, a, button'));
-  const poke = (x, y, from, deep) => {
-    const r = deep ? 13 : 9, floor = deep ? 0.02 : 0.5;
+  const poke = (x, y, from) => {
+    const r = 13;
     const dx = from ? x - from.x : 0, dy = from ? y - from.y : 0, len = Math.hypot(dx, dy);
     const n = clamp(Math.ceil(len / (r * 0.4)), 1, 90);
-    for (let s = 1; s <= n; s++) dig(x - dx * (1 - s / n), y - dy * (1 - s / n), r, floor, dx, dy);
-    if (deep) {
-      const X = Math.min(x, x - dx), Y = Math.min(y, y - dy);
-      stamp++;
-      settle(Math.floor((X - 30) / C), Math.floor((Y - 30) / C), Math.ceil((X + Math.abs(dx) + 30) / C), Math.ceil((Y + Math.abs(dy) + 30) / C), 1);
-      if (len > 14 && Math.random() < 0.5) puff(x, y, dx * 9, dy * 9);
-    }
+    for (let s = 1; s <= n; s++) dig(x - dx * (1 - s / n), y - dy * (1 - s / n), r, 0.02, dx, dy);
+    const X = Math.min(x, x - dx), Y = Math.min(y, y - dy);
+    stamp++;
+    settle(Math.floor((X - 30) / C), Math.floor((Y - 30) / C), Math.ceil((X + Math.abs(dx) + 30) / C), Math.ceil((Y + Math.abs(dy) + 30) / C), 1);
+    if (len > 14 && Math.random() < 0.5) puff(x, y, dx * 9, dy * 9);
   };
   addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !onSnow(e)) return;
     digging = true;
     hand = { x: e.clientX, y: e.clientY + (desk ? scrollY : 0) };
-    poke(hand.x, hand.y, null, true);
+    poke(hand.x, hand.y, null);
     wake();
   }, { passive: true });
   addEventListener('pointermove', (e) => {
@@ -703,7 +701,8 @@
       wind.vx = clamp((x - was.x) / dt, -1500, 1500); wind.vy = clamp((y - was.y) / dt, -1500, 1500);
     }
     hand = { x, y, t: e.timeStamp };
-    if (digging || (e.pointerType === 'mouse' && !e.buttons && onSnow(e))) poke(x, y, was, digging);
+    if (!(e.buttons & 1)) digging = false; // let go outside the window
+    if (digging) poke(x, y, was);
     wake();
   }, { passive: true });
   const lift = () => { digging = false; };
