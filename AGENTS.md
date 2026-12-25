@@ -10,4 +10,6 @@ Check each CSS or animation change against the rules below. Each one came from a
 
 - **Shadows and light move as separate elements.** A card's cast shadow is its own `.cast` element under the card, and the dark layer's beam is one small gradient scaled up. The engine changes only their `transform`. Don't move the shadow back into the card's `box-shadow`: every step of a drag or of the beam would repaint the card.
 
+- **The snow redraws only what changed.** `src/scripts/snow.js` keeps a height map and re-lights just the dirty rectangle. Don't redraw the whole ground every frame: only a moving light (lamp off) needs that. The falling flakes are one WebGL draw call.
+
 Test motion changes in Safari, Firefox, and Chrome, preferably with each browser's profiler: each regression above showed up in only one engine.

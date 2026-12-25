@@ -124,6 +124,7 @@
   const pointer = { x: innerWidth / 2, y: innerHeight * 0.45 }; // in the viewport
   const light = { x: 0, y: 0, vx: 0, vy: 0 }; // on the desk
   let beamTf = '';
+  desk.engine = { bodies, light }; // snow.js lays the snow around the cards
   const lightGoal = () => (lampOn()
     ? { x: W / 2, y: -60 }
     : { x: pointer.x, y: pointer.y + scrollY - desk.offsetTop });
