@@ -68,6 +68,8 @@ automatically publishes to the VPS. See [deployment and rollback](ops/README.md)
 | Desk engine | `src/scripts/desk.js` |
 | Lamp chain | `src/scripts/lamp.js` |
 | Glow stars | `src/lib/sky.ts` |
+| Winter look: snow, string of lights | `src/scripts/snow.js`, `src/scripts/garland.js` |
+| Winter portrait (the usual one is `images/avatar.png`) | `images/avatar-winter.jpg` |
 | Desk wood and paper textures | `images/desk/` |
 | Link preview image (a screenshot, update by hand) | `images/og.jpg` |
 | Picture at the top of this README (card screenshots, update by hand) | `images/desk.svg` |

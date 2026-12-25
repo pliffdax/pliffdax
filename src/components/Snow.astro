@@ -1,0 +1,12 @@
+---
+import snowScript from '../scripts/snow.js?raw';
+import garlandScript from '../scripts/garland.js?raw';
+---
+
+<!-- Snow on the desk (under the cards), snow in the air (over them), and a string of
+     warm lights pinned along the desk's top edge. All decoration, drawn by script. -->
+<canvas class="snow" data-snow aria-hidden="true"></canvas>
+<div class="garland" data-garland aria-hidden="true"></div>
+<canvas class="flakes" data-flakes aria-hidden="true"></canvas>
+<script is:inline set:html={garlandScript} />
+<script is:inline set:html={snowScript} />

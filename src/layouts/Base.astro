@@ -2,9 +2,10 @@
 import '../styles/global.css';
 import { getImage } from 'astro:assets';
 import favicon from '../../images/favicon.png';
-import avatar from '../../images/avatar.png';
+import avatar from '../../images/avatar-winter.jpg';
 import og from '../../images/og.jpg';
 import TopBar from '../components/TopBar.astro';
+import Snow from '../components/Snow.astro';
 import { site } from '../data/now';
 
 interface Props {
@@ -41,7 +42,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:image" content={new URL(og.src, Astro.site)} />
     <meta property="og:image:width" content={String(og.width)} />
     <meta property="og:image:height" content={String(og.height)} />
-    <meta property="og:image:alt" content="A dark wooden desk under a lamp, with a polaroid, project folders and note cards." />
+    <meta property="og:image:alt" content="A snowy desk under a lamp and a string of lights: a polaroid, project folders, note cards, and 2027 drawn in the snow." />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="alternate" type="application/rss+xml" title={`${site.domain} notes`} href="/rss.xml" />
     <script is:inline>
@@ -53,6 +54,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <div class="page">
       <TopBar current={current} deskControls={deskControls} />
       <slot />
+      <Snow />
     </div>
   </body>
 </html>
