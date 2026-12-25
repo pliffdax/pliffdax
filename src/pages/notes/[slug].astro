@@ -22,6 +22,7 @@ const { Content } = await render(note);
   itemId={`note-${note.id}`}
   kind="note"
   current="notes"
+  published={note.data.date}
 >
   <div class="sheet__meta mono">
     <span>note</span>

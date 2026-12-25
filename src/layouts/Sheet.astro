@@ -8,11 +8,12 @@ interface Props {
   itemId: string;
   kind: 'note' | 'folder';
   current?: 'notes' | 'projects';
+  published?: Date;
 }
-const { title, description, itemId, kind, current } = Astro.props;
+const { title, description, itemId, kind, current, published } = Astro.props;
 ---
 
-<Base title={title} description={description} current={current}>
+<Base title={title} description={description} current={current} published={published}>
   <main class="sheet-wrap" data-sheet-page>
     <div class="sheet-frame">
       <article class={`sheet sheet--${kind}`} style={`view-transition-name: item-${itemId}`} tabindex="-1">
