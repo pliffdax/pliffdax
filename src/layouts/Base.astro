@@ -6,6 +6,8 @@ import avatar from '../../images/avatar-winter.jpg';
 import og from '../../images/og.jpg';
 import TopBar from '../components/TopBar.astro';
 import Snow from '../components/Snow.astro';
+import displayFont from '@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2?url';
+import monoFont from '@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff2?url';
 import { site } from '../data/now';
 
 interface Props {
@@ -34,6 +36,9 @@ const canonical = new URL(Astro.url.pathname.replace(/(\/index)?\.html$/, '') ||
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#1e1915" />
+    <!-- early, so the cards are measured with their real text -->
+    <link rel="preload" as="font" type="font/woff2" href={displayFont} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={monoFont} crossorigin />
     <link rel="canonical" href={canonical} />
     <link rel="icon" type="image/png" href={favicon.src} />
     <link rel="apple-touch-icon" href={touchIcon.src} />
