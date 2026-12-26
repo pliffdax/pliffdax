@@ -283,6 +283,15 @@ img {
   pointer-events: none;
 }
 
+/* a snowball under the cursor (snow.js) */
+:root[data-ball='near'] * {
+  cursor: grab !important;
+}
+
+:root[data-ball='held'] * {
+  cursor: grabbing !important;
+}
+
 /* pages without the desk: the snow stays put while the sheet scrolls over it */
 body:not(:has([data-desk])) .snow {
   position: fixed;
@@ -1204,9 +1213,11 @@ body:has([data-desk])::before {
 }
 
 /* -- index card (notes) */
+/* the height fits a two-line title and three lines of summary, so a card doesn't grow and
+   slide up from its print in the snow when the web font arrives and wraps differently */
 .card {
   width: 268px;
-  min-height: 172px;
+  min-height: 191px;
   padding: 16px 18px 18px;
   background:
     linear-gradient(var(--terra), var(--terra)) 0 34px / 100% 1.5px no-repeat,

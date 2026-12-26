@@ -3,6 +3,8 @@
 //   shader from wherever the desk's light is. Pressing and dragging digs down to the
 //   wood, a dragged card ploughs it and a card at rest leaves its print. It snows,
 //   so every mark slowly fills up again.
+// - Balls: a long stroke rolls the snow it digs up into a ball. It grows with what it picks
+//   up, keeps rolling when let go, can be grabbed again, and bursts when thrown hard.
 // - Air: flakes sink from the viewer to the desk. One that lands on a card melts there.
 // Only the changed rectangle is uploaded and drawn again, so an untouched desk costs
 // nothing but the flakes. Runs after desk.js and reads its bodies and light.
@@ -124,7 +126,7 @@
   }
 
   // a round fingertip: scoops a bowl and pushes what was in it to the rim, mostly ahead
-  function dig(x, y, r, floor, dx = 0, dy = 0, spill = 0.8) {
+  function dig(x, y, r, floor, dx = 0, dy = 0, spill = 0.8, skipHeld = false) {
     const R = r * 1.75, len = Math.hypot(dx, dy) || 1;
     const x0 = Math.max(0, Math.floor((x - R) / C)), x1 = Math.min(gw - 1, Math.ceil((x + R) / C));
     const y0 = Math.max(0, Math.floor((y - R) / C)), y1 = Math.min(gh - 1, Math.ceil((y + R) / C));
@@ -134,6 +136,7 @@
       const d = Math.hypot((k + 0.5) * C - x, (j + 0.5) * C - y) / r;
       if (d >= 1) continue;
       const i = j * gw + k;
+      if (skipHeld && held[i]) continue; // a ball rolls over the cards, not under them
       const bowl = floor + Math.max(0, h[i] - floor) * d * d * d;
       if (h[i] > bowl) { out += h[i] - bowl; h[i] = bowl; }
     }
@@ -394,6 +397,72 @@
       color = vec4(tint * a, a);
     }`;
 
+  // One ball: a lit, lumpy sphere and the shadow it throws, in units of its radius.
+  const BALL_REACH = 2.5;
+  const BALL_VERT = `#version 300 es
+    uniform vec2 view, at; uniform float r; out vec2 p;
+    void main() {
+      p = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2. - 1.) * ${BALL_REACH.toFixed(1)};
+      vec2 q = (at + p * r) / view;
+      gl_Position = vec4(q.x * 2. - 1., 1. - q.y * 2., 0., 1.);
+    }`;
+  const BALL_FRAG = `#version 300 es
+    precision highp float;
+    uniform float r, spread, seed;
+    uniform vec3 lamp; // from the ball's centre, px
+    uniform mat3 turn;
+    in vec2 p; out vec4 color;
+
+    float hash(vec3 c) { c = fract(c * vec3(.1031, .1030, .0973)); c += dot(c, c.yxz + 33.33); return fract((c.x + c.y) * c.z); }
+    float noise(vec3 x) {
+      vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+      vec2 o = vec2(0., 1.);
+      return mix(mix(mix(hash(i), hash(i + o.yxx), f.x), mix(hash(i + o.xyx), hash(i + o.yyx), f.x), f.y),
+                 mix(mix(hash(i + o.xxy), hash(i + o.yxy), f.x), mix(hash(i + o.xyy), hash(i + o.yyy), f.x), f.y), f.z);
+    }
+    // packed snow: broad dents that grow with the ball, clods and grain that don't
+    float crust(vec3 b) {
+      vec3 q = b * r + seed;
+      return noise(b * 2.3 + seed) * r * .085 + noise(q / 11.) * 3.4 + noise(q / 3.6) * 1.1;
+    }
+
+    void main() {
+      float d = length(p), away = length(lamp.xy);
+      vec2 dir = lamp.xy / max(away, 1.);
+
+      // the shadow: from the foot of the ball away from the light
+      float len = clamp(away / max(lamp.z, 1.) * .55, .22, .95);
+      float along = clamp(dot(p, -dir), 0., len);
+      float dark = (1. - smoothstep(.62, 1.34 + along * .25, length(p + dir * along))) * .62;
+      vec4 under = vec4(vec3(.035, .047, .133) * dark, dark);
+
+      vec3 rim = transpose(turn) * vec3(p / max(d, .001), 0.);
+      float R = .97 + (crust(rim) / r - .075) * .5;
+      float e = d / R, soft = 1.2 / r;
+      float a = 1. - smoothstep(1. - soft, 1. + soft, e);
+      if (a <= 0.) { color = under; return; }
+
+      vec3 n = vec3(p / R, sqrt(max(0., 1. - e * e)));
+      vec3 b = transpose(turn) * n;
+      float E = 1.3 / r, h = crust(b);
+      vec3 g = vec3(crust(b + vec3(E, 0., 0.)), crust(b + vec3(0., E, 0.)), crust(b + vec3(0., 0., E))) - h;
+      g = turn * (g / 1.3);
+      vec3 m = normalize(n - (g - n * dot(g, n)) * .8);
+
+      vec3 to = lamp - n * r;
+      vec3 l = normalize(vec3(to.xy, max(to.z, length(to.xy) * .42)));
+      float fall = 1. / (1. + pow(away / spread, 2.6));
+      float key = max(dot(m, l), 0.) * smoothstep(-.15, .35, dot(n, l));
+      float dent = smoothstep(-.02, .1, h / r);
+      vec3 light = vec3(.056, .098, .205) * (.5 + .62 * n.z) * (.7 + .3 * dent)
+                 + vec3(.05, .06, .1) * max(dot(m, normalize(vec3(-.3, -.6, .7))), 0.)
+                 + vec3(1., .82, .6) * fall * 1.2 * key;
+      vec3 snow = light * vec3(.95, .965, 1.);
+      snow = pow(snow / (1. + snow * .18), vec3(1. / 2.2));
+      snow += (hash(vec3(gl_FragCoord.xy, 1.)) - .5) / 180.;
+      color = vec4(snow * a, a) + under * (1. - a);
+    }`;
+
   function program(gl, vert, frag) {
     const pr = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
@@ -531,6 +600,7 @@
       if (G) G.fresh = true;
     } else layRest();
     if (engine) for (const b of engine.bodies) b.print = null; // press again
+    for (const b of balls) { b.x = clamp(b.x, 0, W); b.y = clamp(b.y, TOP, H); }
     healing = true;
     touchAll();
   }
@@ -549,7 +619,8 @@
     }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    return { gl, u: p.u };
+    // the balls take no attributes: their own empty vertex array keeps the flakes' one apart
+    return { gl, u: p.u, pr: p.pr, ball: program(gl, BALL_VERT, BALL_FRAG), none: gl.createVertexArray() };
   }
 
   function fresh(f, anywhere) {
@@ -583,6 +654,11 @@
     data = new Float32Array((n + 170) * 6);
     if (A) {
       A.gl.viewport(0, 0, air.width, air.height);
+      if (A.ball) {
+        A.gl.useProgram(A.ball.pr);
+        A.gl.uniform2f(A.ball.u.view, vw, vh);
+      }
+      A.gl.useProgram(A.pr);
       A.gl.uniform2f(A.u.view, vw, vh);
       A.gl.uniform1f(A.u.scale, s);
     }
@@ -667,10 +743,137 @@
     }
     const fade = Math.exp(-dt * 7);
     wind.vx *= fade; wind.vy *= fade;
-    gl.uniform3f(u.warm, vw / 2, desk ? -scrollY : 0, lampOn() ? 1 : 0.4);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    drawBalls();
+    gl.uniform3f(u.warm, vw / 2, desk ? -scrollY : 0, lampOn() ? 1 : 0.4);
     gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, n), gl.DYNAMIC_DRAW);
     gl.drawArrays(gl.POINTS, 0, n / 6);
+  }
+
+  // ---------------------------------------------------------------- snowballs
+  const DEPTH = 15; // px of snow at height 1, as in the ground shader
+  const BORN = 15; // radius at which a stroke's snow becomes a ball
+  const TOP = 60; // the wood above this line belongs to the bar and the lights
+  const balls = [];
+  const volume = (r) => (4 / 3) * Math.PI * r ** 3;
+  const biggest = () => clamp(Math.min(vw, vh) * 0.21, 70, 180);
+
+  function makeBall(x, y, vol) {
+    if (balls.length >= 9) burst(balls.find((b) => !b.held) || balls[0], 0, 0);
+    const b = {
+      x, y, vx: 0, vy: 0, vol, r: Math.cbrt(vol / volume(1)), show: 0, held: false, seed: rand(0, 90),
+      turn: [1, 0, 0, 0, 1, 0, 0, 0, 1], // columns: where the ball's own axes point now
+    };
+    balls.push(b);
+    return b;
+  }
+
+  // Moves a ball over the snow: it turns by the distance covered and packs on what it digs up.
+  function rollBall(b, x, y) {
+    x = clamp(x, b.r * 0.5, Math.max(b.r * 0.5, W - b.r * 0.5));
+    y = clamp(y, TOP + b.r * 0.6, Math.max(TOP + b.r * 0.6, H - b.r * 0.5));
+    const dx = x - b.x, dy = y - b.y, len = Math.hypot(dx, dy);
+    if (len < 0.01) return;
+    const ux = dx / len, uy = dy / len, a = len / b.r, cos = Math.cos(a), sin = Math.sin(a), t = b.turn;
+    for (let c = 0; c < 9; c += 3) { // the top of the ball goes where the ball goes
+      const z = t[c + 2], u = t[c] * ux + t[c + 1] * uy, u2 = u * cos + z * sin;
+      t[c] += (u2 - u) * ux; t[c + 1] += (u2 - u) * uy; t[c + 2] = z * cos - u * sin;
+      const k = 1 / Math.hypot(t[c], t[c + 1], t[c + 2]);
+      t[c] *= k; t[c + 1] *= k; t[c + 2] *= k;
+    }
+    const full = b.r >= biggest(), track = b.r * 0.66;
+    const n = clamp(Math.ceil(len / (track * 0.45)), 1, 40);
+    let got = 0;
+    for (let s = 1; s <= n; s++) got += dig(b.x + (dx * s) / n, b.y + (dy * s) / n, track, 0.07, dx, dy, full ? 0.85 : 0.18, true);
+    if (got && !full) {
+      b.vol += got * C * C * DEPTH * 0.82 * 1.5; // a bit more than it digs: big balls are the fun
+      b.r = Math.cbrt(b.vol / volume(1));
+    }
+    const R = track * 1.8, x0 = Math.min(x, b.x) - R, y0 = Math.min(y, b.y) - R;
+    stamp++;
+    if (got) settle(Math.floor(x0 / C), Math.floor(y0 / C), Math.ceil((x0 + Math.abs(dx) + R * 2) / C), Math.ceil((y0 + Math.abs(dy) + R * 2) / C), 1);
+    b.x = x; b.y = y;
+  }
+
+  // Falls apart into powder and a heap.
+  function burst(b, vx, vy) {
+    balls.splice(balls.indexOf(b), 1);
+    const R = b.r * 1.5, k0 = Math.floor(b.x / C), j0 = Math.floor(b.y / C), n = Math.ceil(R / C);
+    for (let j = Math.max(1, j0 - n); j <= Math.min(gh - 2, j0 + n); j++) for (let k = Math.max(1, k0 - n); k <= Math.min(gw - 2, k0 + n); k++) {
+      const d = Math.hypot(k - k0, j - j0) * C / R, i = j * gw + k;
+      if (d < 1 && !held[i]) h[i] = Math.min(MAX, h[i] + (1 - d * d) * (0.35 + hash(k, j) * 0.9) * Math.min(1.5, b.r / 45));
+    }
+    stamp++;
+    settle(k0 - n - 3, j0 - n - 3, k0 + n + 3, j0 + n + 3, 3);
+    healing = true;
+    for (let i = 0; i < 26 + b.r * 0.5; i++) {
+      const a = rand(0, 6.283), q = Math.sqrt(Math.random()) * b.r;
+      puff(b.x + Math.cos(a) * q, b.y + Math.sin(a) * q, vx * 0.5 + Math.cos(a) * b.r * 7, vy * 0.5 + Math.sin(a) * b.r * 7);
+    }
+  }
+
+  function stepBalls(dt) {
+    for (const b of [...balls]) {
+      b.show += (b.r - b.show) * (1 - Math.exp(-dt * 14));
+      if (b.r - b.show < 0.05) b.show = b.r;
+      if (b.held) continue;
+      const v = Math.hypot(b.vx, b.vy);
+      if (!v) continue;
+      const slow = Math.max(0, Math.exp(-dt * 1.5) - (55 * dt) / v);
+      b.vx *= slow; b.vy *= slow;
+      const x = b.x + b.vx * dt, y = b.y + b.vy * dt;
+      rollBall(b, x, y);
+      const hitX = Math.abs(b.x - x) > 0.01, hitY = Math.abs(b.y - y) > 0.01;
+      if ((hitX && Math.abs(b.vx) > 900) || (hitY && Math.abs(b.vy) > 900)) {
+        burst(b, hitX ? -b.vx * 0.4 : b.vx, hitY ? -b.vy * 0.4 : b.vy);
+        continue;
+      }
+      if (hitX) b.vx *= -0.35;
+      if (hitY) b.vy *= -0.35;
+    }
+    // two balls on one desk touch where their radii say, seen from above
+    for (let i = 0; i < balls.length; i++) for (let j = i + 1; j < balls.length; j++) {
+      const a = balls[i], b = balls[j];
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, gap = 2 * Math.sqrt(a.r * b.r) - d;
+      if (gap <= 0) continue;
+      const nx = dx / d, ny = dy / d, hit = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+      if (hit > 1100 && !(a.held && b.held)) {
+        const small = a.held ? b : b.held ? a : a.r < b.r ? a : b;
+        burst(small, small.vx * 0.3, small.vy * 0.3);
+        return;
+      }
+      const ma = a.held ? 1e9 : a.vol, mb = b.held ? 1e9 : b.vol, sum = ma + mb;
+      if (hit > 0) {
+        const p = 1.3 * hit;
+        if (!a.held) { a.vx -= (p * mb / sum) * nx; a.vy -= (p * mb / sum) * ny; }
+        if (!b.held) { b.vx += (p * ma / sum) * nx; b.vy += (p * ma / sum) * ny; }
+      }
+      if (!a.held) rollBall(a, a.x - (nx * gap * mb) / sum, a.y - (ny * gap * mb) / sum);
+      if (!b.held) rollBall(b, b.x + (nx * gap * ma) / sum, b.y + (ny * gap * ma) / sum);
+    }
+  }
+
+  const ballsMove = () => balls.some((b) => b.held || b.vx || b.vy || b.show !== b.r);
+
+  function drawBalls() {
+    if (!balls.length || !A.ball) return;
+    const { gl, ball: { pr, u } } = A;
+    const lamp = lampAt(), up = desk ? scrollY : 0;
+    gl.useProgram(pr);
+    gl.bindVertexArray(A.none);
+    gl.uniform1f(u.spread, clamp(W * 0.31, 250, 620));
+    for (const b of [...balls].sort((a, c) => a.r - c.r)) { // the taller one is nearer to the eye
+      const y = b.y - up, reach = b.r * BALL_REACH;
+      if (b.show < 1 || y < -reach || y > vh + reach) continue;
+      gl.uniform2f(u.at, b.x, y);
+      gl.uniform1f(u.r, b.show);
+      gl.uniform1f(u.seed, b.seed);
+      gl.uniform3f(u.lamp, lamp[0] - b.x, lamp[1] - b.y, lamp[2] + b.show * 0.6);
+      gl.uniformMatrix3fv(u.turn, false, b.turn);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.bindVertexArray(null);
+    gl.useProgram(A.pr);
   }
 
   // ---------------------------------------------------------------- hand
@@ -680,15 +883,50 @@
     const r = 13;
     const dx = from ? x - from.x : 0, dy = from ? y - from.y : 0, len = Math.hypot(dx, dy);
     const n = clamp(Math.ceil(len / (r * 0.4)), 1, 90);
-    for (let s = 1; s <= n; s++) dig(x - dx * (1 - s / n), y - dy * (1 - s / n), r, 0.02, dx, dy);
+    let got = 0;
+    for (let s = 1; s <= n; s++) got += dig(x - dx * (1 - s / n), y - dy * (1 - s / n), r, 0.02, dx, dy);
     const X = Math.min(x, x - dx), Y = Math.min(y, y - dy);
     stamp++;
     settle(Math.floor((X - 30) / C), Math.floor((Y - 30) / C), Math.ceil((X + Math.abs(dx) + 30) / C), Math.ceil((Y + Math.abs(dy) + 30) / C), 1);
     if (len > 14 && Math.random() < 0.5) puff(x, y, dx * 9, dy * 9);
+    return got;
   };
+
+  let mine = null, clump = 0, swallow = false; // the ball in the hand, snow gathered by this stroke
+  const ballAt = (e) => {
+    if (!balls.length || (e.target.closest && e.target.closest('.bar, .reader, .sheet-frame'))) return null;
+    const x = e.clientX, y = e.clientY + (desk ? scrollY : 0);
+    return balls.filter((b) => Math.hypot(b.x - x, b.y - y) < b.r).sort((a, b) => b.r - a.r)[0] || null;
+  };
+  const cursor = (name) => { if ((root.dataset.ball || '') !== name) { if (name) root.dataset.ball = name; else delete root.dataset.ball; } };
+  const take = (b, e) => {
+    mine = b;
+    b.held = true; b.vx = b.vy = 0;
+    b.gx = b.x - e.clientX; b.gy = b.y - (e.clientY + (desk ? scrollY : 0));
+    b.t = e.timeStamp;
+    swallow = true; // letting go of a ball is not a click on what lies under it
+    cursor('held');
+  };
+  // ahead of the desk's own handlers: a ball on top of a card is what gets grabbed
+  addEventListener('pointerdown', (e) => {
+    swallow = false;
+    const b = e.button === 0 && !mine && ballAt(e);
+    if (!b) return;
+    e.stopPropagation();
+    take(b, e);
+    hand = { x: e.clientX, y: e.clientY + (desk ? scrollY : 0), t: e.timeStamp };
+    wake();
+  }, true);
+  addEventListener('click', (e) => {
+    if (!swallow) return;
+    swallow = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
   addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || !onSnow(e)) return;
     digging = true;
+    clump = 0;
     hand = { x: e.clientX, y: e.clientY + (desk ? scrollY : 0) };
     poke(hand.x, hand.y, null);
     wake();
@@ -702,11 +940,34 @@
     }
     hand = { x, y, t: e.timeStamp };
     if (!(e.buttons & 1)) digging = false; // let go outside the window
-    if (digging) poke(x, y, was);
+    if (!(e.buttons & 1) && mine) lift(e);
+    if (mine) {
+      const dt = Math.max(0.004, (e.timeStamp - mine.t) / 1000), px = mine.x, py = mine.y;
+      rollBall(mine, x + mine.gx, y + mine.gy);
+      mine.vx = mine.vx * 0.5 + ((mine.x - px) / dt) * 0.5;
+      mine.vy = mine.vy * 0.5 + ((mine.y - py) / dt) * 0.5;
+      mine.t = e.timeStamp;
+    } else if (digging) {
+      clump += poke(x, y, was) * C * C * DEPTH * 0.2; // what the finger didn't push aside
+      if (clump > volume(BORN)) {
+        digging = false;
+        take(makeBall(x, y, clump), e);
+      }
+    } else if (e.pointerType === 'mouse' && !e.buttons) cursor(ballAt(e) ? 'near' : '');
     wake();
   }, { passive: true });
-  const lift = () => { digging = false; };
-  addEventListener('pointerup', (e) => { lift(); if (e.pointerType !== 'mouse') hand = null; });
+  const lift = (e) => {
+    digging = false;
+    if (!mine) return;
+    const b = mine, v = Math.hypot(b.vx, b.vy);
+    mine = null;
+    b.held = false;
+    if (reduce.matches || v < 30 || (e && e.timeStamp - b.t > 90)) b.vx = b.vy = 0;
+    else if (v > 2600) { b.vx *= 2600 / v; b.vy *= 2600 / v; }
+    cursor('');
+    wake();
+  };
+  addEventListener('pointerup', (e) => { lift(e); if (e.pointerType !== 'mouse') hand = null; });
   addEventListener('pointercancel', () => { lift(); hand = null; });
   document.addEventListener('pointerleave', () => { hand = null; });
 
@@ -720,11 +981,12 @@
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
     watchCards();
+    stepBalls(dt);
     since += dt;
     if (since > 0.12) { heal(since); since = 0; }
     drawGround();
     drawAir(dt, now);
-    raf = flakes.length || now < awake || healing ? requestAnimationFrame(frame) : 0;
+    raf = flakes.length || now < awake || healing || ballsMove() ? requestAnimationFrame(frame) : 0;
   }
 
   G = initGround();
@@ -745,6 +1007,7 @@
   }
   addEventListener('resize', () => { fit(); fitAir(); drawGround(); wake(); });
   document.addEventListener('lampchange', wake);
+  if (desk) addEventListener('scroll', () => { if (balls.length) wake(); }, { passive: true });
   reduce.addEventListener('change', () => { fitAir(); wake(); });
   for (const [cv, again] of [[ground, () => { G = initGround(); touchAll(); }], [air, () => { A = initAir(); fitAir(); }]]) {
     cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (cv === ground) G = null; else A = null; });
